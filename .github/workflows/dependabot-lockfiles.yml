@@ -1,0 +1,35 @@
+# ARQUIVO CANÔNICO: mantido em tudoemcodigo/tec-workflows (template). Não edite no componente.
+#
+# Regenera os packages.lock.json nos PRs do Dependabot (NuGet) e commita só eles no ramo do PR, com privilégio mínimo.
+# Modelo de ameaça, guardas e como o CI é re-disparado: .github/workflows/dependabot-lockfiles.yml do tec-workflows.
+name: Dependabot lockfiles
+
+on:
+  # pull_request_target é o gatilho que dá token de escrita a um PR do Dependabot. É seguro aqui porque este arquivo
+  # vem da main (o PR não o altera), o job só roda para o Dependabot no próprio repositório e o workflow chamado
+  # separa o restore (só leitura, único passo que toca código do PR) do commit (escrita, sem código do PR).
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Um push novo do Dependabot cancela a regeneração em andamento (o push do bot seria recusado de qualquer jeito)
+  group: dependabot-lockfiles-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lockfiles:
+    # Filtro barato; a avaliação autoritativa (API, arquivos e diff) é refeita no workflow chamado
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/nuget/')
+    uses: tudoemcodigo/tec-workflows/.github/workflows/dependabot-lockfiles.yml@v1
+    permissions:
+      contents: write        # push dos lockfiles no ramo do PR (só o job "publicar" usa)
+      pull-requests: read
+      packages: read         # restore do feed interno (só leitura)
+      actions: write         # dispara o CI no ramo depois do push
